@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How LLMs Work — An Interactive Explainer</title>
+<meta name="description" content="A scroll-through, interactive explanation of how Large Language Models work, from data gathering to inference." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   DESIGN SYSTEM  (single source of truth — greenfield build)
+   Dark, editorial, distill.pub-flavored explorable explanation.
+   ============================================================ */
+:root{
+  /* Fonts */
+  --font-display:'Fraunces','Iowan Old Style','Georgia',serif;
+  --font-sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;
+  --font-mono:'IBM Plex Mono','SF Mono','Menlo',ui-monospace,monospace;
+
+  /* Palette — deep blue-black canvas, warm off-white ink, amber signature */
+  --bg:#0a0c11;
+  --bg-2:#0c0f15;
+  --surface:#121620;
+  --surface-2:#171c28;
+  --surface-3:#1e2534;
+  --border:rgba(233,231,224,.10);
+  --border-strong:rgba(233,231,224,.18);
+
+  --ink:#eceae3;
+  --ink-muted:#a7aebc;
+  --ink-dim:#727a8a;
+
+  --accent:#f0a94b;        /* amber — signature */
+  --accent-2:#5ec8d8;      /* teal */
+  --accent-violet:#a58bff;
+  --accent-warm:#ff8360;   /* coral */
+  --accent-green:#5bd6a0;
+  --accent-pink:#f07acb;
+  --accent-sky:#6aa6ff;
+
+  --danger:#ff6b6b;
+  --ok:#5bd6a0;
+
+  /* Type scale (~1.24) */
+  --fs-xs:0.78rem;
+  --fs-sm:0.9rem;
+  --fs-base:1.04rem;
+  --fs-md:1.18rem;
+  --fs-lg:1.42rem;
+  --fs-xl:1.9rem;
+  --fs-2xl:2.55rem;
+  --fs-hero:clamp(2.6rem,7vw,5.2rem);
+
+  /* Spacing (8px base) */
+  --sp-1:.25rem; --sp-2:.5rem; --sp-3:.75rem; --sp-4:1rem;
+  --sp-5:1.5rem; --sp-6:2rem; --sp-7:3rem; --sp-8:4.5rem; --sp-9:7rem;
+
+  /* Radii */
+  --r-sm:8px; --r-md:14px; --r-lg:22px; --r-pill:999px;
+
+  /* Elevation */
+  --sh-1:0 1px 2px rgba(0,0,0,.4);
+  --sh-2:0 10px 30px -12px rgba(0,0,0,.65);
+  --sh-glow:0 0 0 1px var(--border),0 14px 40px -18px rgba(0,0,0,.8);
+
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --measure:66ch;
+
+  /* Section accent — overridden per section */
+  --sa:var(--accent);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--font-sans);
+  font-size:var(--fs-base);
+  line-height:1.68;
+  letter-spacing:.005em;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow-x:hidden;
+}
+/* Ambient background glows */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(60vw 60vw at 78% -8%, rgba(240,169,75,.10), transparent 60%),
+    radial-gradient(55vw 55vw at 5% 12%, rgba(94,200,216,.09), transparent 60%),
+    radial-gradient(70vw 70vw at 50% 108%, rgba(165,139,255,.08), transparent 60%);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.035;
+  background-image:radial-gradient(rgba(255,255,255,.9) .5px,transparent .5px);
+  background-size:3px 3px;
+}
+
+img,svg,canvas{max-width:100%;height:auto}
+a{color:var(--accent-2);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Headings */
+h1,h2,h3,h4{font-family:var(--font-display);font-weight:600;line-height:1.08;letter-spacing:-.01em;margin:0 0 .5em}
+h2{font-size:var(--fs-2xl)}
+h3{font-size:var(--fs-lg);letter-spacing:-.005em}
+p{margin:0 0 1.1em;color:var(--ink-muted)}
+p strong,li strong{color:var(--ink);font-weight:600}
+code,kbd,samp{font-family:var(--font-mono);font-size:.9em;background:var(--surface-2);
+  padding:.12em .4em;border-radius:6px;border:1px solid var(--border);color:var(--accent)}
+::selection{background:rgba(240,169,75,.28);color:#fff}
+
+/* Focus */
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:6px}
+
+/* Skip link */
+.skip{position:absolute;left:-999px;top:.5rem;z-index:200;background:var(--accent);color:#0a0c11;
+  padding:.6rem 1rem;border-radius:var(--r-sm);font-weight:600}
+.skip:focus{left:.5rem}
+
+/* ---------- Layout ---------- */
+.wrap{width:min(1120px,92vw);margin-inline:auto}
+.prose{max-width:var(--measure)}
+main{position:relative;z-index:1}
+section{padding:var(--sp-9) 0;scroll-margin-top:96px;position:relative}
+section + section{border-top:1px solid var(--border)}
+
+.eyebrow{display:inline-flex;align-items:center;gap:.55rem;font-family:var(--font-mono);
+  font-size:var(--fs-xs);letter-spacing:.22em;text-transform:uppercase;color:var(--sa);
+  margin-bottom:var(--sp-4)}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--sa);
+  box-shadow:0 0 14px 1px var(--sa)}
+.eyebrow .num{color:var(--ink-dim);border:1px solid var(--border);border-radius:var(--r-pill);
+  padding:.05rem .5rem;letter-spacing:.1em}
+.lead{font-size:var(--fs-md);color:var(--ink);max-width:var(--measure)}
+.note{font-size:var(--fs-sm);color:var(--ink-dim)}
+.tag-illustrative{display:inline-block;font-family:var(--font-mono);font-size:.68rem;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);border:1px dashed var(--border-strong);
+  padding:.15rem .5rem;border-radius:var(--r-pill);vertical-align:middle}
+
+/* ---------- Cards / demo shells ---------- */
+.card{background:linear-gradient(180deg,var(--surface),var(--surface-2));
+  border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-2);
+  padding:clamp(1.1rem,3vw,2rem);margin-top:var(--sp-6)}
+.card h3{margin-top:0}
+.demo-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:var(--sp-4)}
+.demo-head .pilltag{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.12em;
+  text-transform:uppercase;color:var(--sa);background:color-mix(in srgb,var(--sa) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--sa) 35%,transparent);padding:.25rem .7rem;border-radius:var(--r-pill)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
+.grid-side{display:grid;grid-template-columns:1.15fr .85fr;gap:var(--sp-6);align-items:start}
+@media(max-width:820px){.grid-2,.grid-side{grid-template-columns:1fr}}
+
+/* ---------- Buttons / controls ---------- */
+.btn{font-family:var(--font-sans);font-weight:600;font-size:var(--fs-sm);cursor:pointer;
+  border:1px solid var(--border-strong);background:var(--surface-3);color:var(--ink);
+  padding:.6rem 1.05rem;border-radius:var(--r-pill);transition:transform .15s var(--ease),
+  background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease);
+  display:inline-flex;align-items:center;gap:.5rem;line-height:1}
+.btn:hover{transform:translateY(-1px);border-color:var(--sa)}
+.btn:active{transform:translateY(0)}
+.btn-primary{background:var(--sa);color:#0a0c11;border-color:transparent;
+  box-shadow:0 8px 22px -10px color-mix(in srgb,var(--sa) 80%,transparent)}
+.btn-primary:hover{filter:brightness(1.06)}
+.btn[aria-pressed="true"],.toggle[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--sa) 22%,var(--surface-3));border-color:var(--sa);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+
+.field label{display:block;font-size:var(--fs-sm);font-weight:600;color:var(--ink);margin-bottom:.35rem}
+.field .val{font-family:var(--font-mono);color:var(--sa)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:99px;
+  background:linear-gradient(90deg,var(--sa) var(--fill,50%),var(--surface-3) var(--fill,50%));
+  outline-offset:6px;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+  background:var(--ink);border:3px solid var(--sa);box-shadow:var(--sh-1);cursor:grab}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--ink);
+  border:3px solid var(--sa);cursor:grab}
+textarea,input[type=text]{width:100%;font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--ink);
+  background:var(--bg-2);border:1px solid var(--border-strong);border-radius:var(--r-md);padding:.8rem 1rem;
+  resize:vertical;line-height:1.6}
+textarea:focus,input[type=text]:focus{border-color:var(--sa)}
+
+.readout{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--ink-muted)}
+.readout b{color:var(--sa)}
+
+/* ---------- Top nav + progress ---------- */
+.progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:120;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent),var(--accent-pink));
+  box-shadow:0 0 12px rgba(240,169,75,.6);transition:width .08s linear}
+.topnav{position:sticky;top:0;z-index:100;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid var(--border)}
+.topnav .bar{display:flex;align-items:center;gap:1rem;height:60px}
+.brand{font-family:var(--font-display);font-weight:600;letter-spacing:-.01em;font-size:1.05rem;
+  white-space:nowrap;display:flex;align-items:center;gap:.5rem;color:var(--ink)}
+.brand .glyph{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent),var(--accent-pink));color:#0a0c11;font-weight:700;
+  font-family:var(--font-mono);font-size:.85rem}
+.navlinks{display:flex;gap:.2rem;overflow-x:auto;scrollbar-width:none;margin-left:auto;
+  -webkit-overflow-scrolling:touch}
+.navlinks::-webkit-scrollbar{display:none}
+.navlinks a{color:var(--ink-dim);font-size:var(--fs-sm);font-weight:500;padding:.4rem .7rem;
+  border-radius:var(--r-pill);white-space:nowrap;text-decoration:none;transition:color .2s,background .2s}
+.navlinks a:hover{color:var(--ink)}
+.navlinks a.active{color:var(--ink);background:var(--surface-2)}
+.navlinks a.active::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:var(--sa);margin-right:.4rem;vertical-align:middle}
+@media(max-width:680px){.brand span.full{display:none}}
+
+/* ---------- Reveal animation ---------- */
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+
+/* ---------- Footer ---------- */
+footer{padding:var(--sp-8) 0 var(--sp-9);border-top:1px solid var(--border);color:var(--ink-dim)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;align-items:center}
+
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  .btn,.progress{transition:none}
+  *{scroll-behavior:auto !important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#hero">Skip to content</a>
+<div class="progress" id="progress" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+
+<header class="topnav">
+  <div class="wrap bar">
+    <div class="brand"><span class="glyph">LM</span><span class="full">How LLMs Work</span></div>
+    <nav class="navlinks" id="navlinks" aria-label="Section navigation">
+      <a href="#data">Data</a>
+      <a href="#tokenize">Tokenize</a>
+      <a href="#embed">Embed</a>
+      <a href="#attention">Attention</a>
+      <a href="#pretrain">Pretrain</a>
+      <a href="#align">Align</a>
+      <a href="#inference">Inference</a>
+      <a href="#recap">Recap</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- (a) HERO -->
+<section id="hero" style="--sa:var(--accent);border-top:none;padding-top:var(--sp-8)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> An interactive explainer</p>
+    <h1 class="reveal" style="font-size:var(--fs-hero);max-width:15ch;margin-bottom:.2em">How Large&nbsp;Language Models Work</h1>
+    <p class="lead reveal" style="margin-bottom:var(--sp-6)">
+      A modern chatbot is, at heart, a machine that predicts the next word — over and over,
+      very fast, having read a large slice of the internet. This page walks the whole pipeline,
+      <strong>from raw data to the words on your screen</strong>, and lets you play with each stage.
+      Scroll, or jump straight to a step:
+    </p>
+    <div id="pipeline" class="reveal" aria-label="LLM pipeline overview — click a step to jump to it"></div>
+    <p class="note reveal" style="margin-top:var(--sp-5)">
+      Everything here runs in your browser with small, hand-made models. The goal is intuition, not accuracy —
+      quantities are <span class="tag-illustrative">illustrative</span>.
+    </p>
+  </div>
+</section>
+
+<!-- (b) DATA -->
+<section id="data" style="--sa:var(--accent-2)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 01 <span class="num">01</span></p>
+    <h2 class="reveal">Gathering &amp; cleaning the data</h2>
+    <div class="prose">
+      <p class="reveal">Before a model can learn language, someone has to <strong>collect a mountain of text</strong> — web
+      crawls, books, code, articles, forums — often trillions of words. But raw web text is filthy: HTML tags,
+      navigation menus, cookie banners, spam, and endless duplicates. Training on garbage teaches garbage.</p>
+      <p class="reveal">So the corpus is aggressively <strong>cleaned and curated</strong>: strip the markup and
+      boilerplate, remove near-duplicate pages, and filter out low-quality junk, keeping text that looks like the
+      language we actually want the model to imitate. What survives becomes the training corpus.</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head">
+        <span class="pilltag">Live demo</span>
+        <h3 style="margin:0">Raw web text &rarr; clean corpus</h3>
+      </div>
+      <p class="note">Toggle each cleaning step and watch the sample transform. The counter estimates how many
+        <em>tokens</em> (word-ish pieces) survive to training.</p>
+      <div class="btn-row" role="group" aria-label="Cleaning steps" style="margin:1rem 0">
+        <button class="btn toggle" id="clnHtml" aria-pressed="false">Strip HTML &amp; boilerplate</button>
+        <button class="btn toggle" id="clnDedup" aria-pressed="false">Remove duplicates</button>
+        <button class="btn toggle" id="clnQual" aria-pressed="false">Quality filter</button>
+        <button class="btn" id="clnAll">Apply all</button>
+        <button class="btn" id="clnReset">Reset</button>
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="readout" style="margin-bottom:.4rem">Corpus sample</div>
+          <div id="corpusOut" style="background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-md);
+            padding:1rem;min-height:230px;max-height:340px;overflow:auto;font-family:var(--font-mono);
+            font-size:.82rem;line-height:1.7;white-space:pre-wrap;word-break:break-word"></div>
+        </div>
+        <div>
+          <div class="readout" style="margin-bottom:.4rem">What just happened</div>
+          <ul id="corpusLog" style="list-style:none;padding:0;margin:0 0 1rem;display:grid;gap:.5rem"></ul>
+          <div style="display:flex;gap:1rem;flex-wrap:wrap">
+            <div style="flex:1;min-width:120px;background:var(--surface-3);border:1px solid var(--border);
+              border-radius:var(--r-md);padding:1rem">
+              <div class="note">Tokens kept</div>
+              <div id="tokKept" class="readout" style="font-size:1.9rem;color:var(--sa);font-weight:600" aria-live="polite">0</div>
+              <div id="tokPct" class="note">of raw sample</div>
+            </div>
+            <div style="flex:1;min-width:120px;background:var(--surface-3);border:1px solid var(--border);
+              border-radius:var(--r-md);padding:1rem">
+              <div class="note">Junk removed</div>
+              <div id="tokRemoved" class="readout" style="font-size:1.9rem;color:var(--danger);font-weight:600" aria-live="polite">0</div>
+              <div class="note">discarded pieces</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (c) TOKENIZATION -->
+<section id="tokenize" style="--sa:var(--accent)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 02 <span class="num">02</span></p>
+    <h2 class="reveal">Tokenization</h2>
+    <div class="prose">
+      <p class="reveal">A model can't read letters directly — it works with numbers. So text is chopped into
+        <strong>tokens</strong>: common words stay whole, while rare or long words break into <strong>sub-word pieces</strong>.
+        This keeps the vocabulary manageable (tens of thousands of tokens) while still being able to spell out any word.</p>
+      <p class="reveal">The scheme most models use is <strong>Byte-Pair Encoding (BPE)</strong>. Every token maps to a fixed
+        integer ID. Try it below — type anything. Notice how <code>the</code> is one token, but an unusual word like
+        <code>antidisestablishmentarianism</code> shatters into many pieces. Continuation pieces are marked <code>##</code>.</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head"><span class="pilltag">Live demo</span><h3 style="margin:0">Type &rarr; tokens</h3></div>
+      <label for="tokInput" style="display:block;font-weight:600;margin-bottom:.4rem">Your text</label>
+      <textarea id="tokInput" rows="3" aria-describedby="tokHelp" spellcheck="false">Tokenization turns unfriendly antidisestablishmentarianism into pieces!</textarea>
+      <p id="tokHelp" class="note" style="margin:.5rem 0 1rem">Each pill is one token; the small number is its (illustrative) integer ID.</p>
+      <div id="tokPills" style="display:flex;flex-wrap:wrap;gap:.4rem;min-height:52px" aria-live="polite" aria-label="Tokenized output"></div>
+      <div style="display:flex;gap:1.2rem;flex-wrap:wrap;margin-top:1.1rem;border-top:1px solid var(--border);padding-top:1rem">
+        <div class="readout"><b id="tokCount">0</b> tokens</div>
+        <div class="readout"><b id="charCount">0</b> characters</div>
+        <div class="readout">ratio <b id="tokRatio">0.00</b> tokens/char</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (d) EMBEDDINGS -->
+<section id="embed" style="--sa:var(--accent-violet)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 03 <span class="num">03</span></p>
+    <h2 class="reveal">Embeddings: words become directions</h2>
+    <div class="prose">
+      <p class="reveal">A token ID is just a label. To reason about <em>meaning</em>, each token is mapped to a
+        <strong>vector</strong> — a list of numbers, i.e. a point in a high-dimensional space. The model learns to
+        place words with similar meaning <strong>near each other</strong>.</p>
+      <p class="reveal">Real embeddings have hundreds of dimensions; below is a hand-placed 2-D cartoon. Hover (or focus)
+        a word to see its nearest neighbours. Then run the famous analogy
+        <code>king − man + woman ≈ queen</code> to see that <strong>directions carry meaning</strong>.</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="grid-side">
+        <div>
+          <div class="demo-head"><span class="pilltag">Interactive map</span><h3 style="margin:0">Semantic space (2-D)</h3></div>
+          <svg id="embedSvg" viewBox="0 0 600 460" role="img" width="100%"
+            aria-label="Scatter plot of words positioned by meaning. Focusable points reveal nearest neighbours."></svg>
+        </div>
+        <div>
+          <div class="readout" style="margin-bottom:.5rem">Selected word</div>
+          <div id="embedInfo" style="background:var(--surface-3);border:1px solid var(--border);border-radius:var(--r-md);
+            padding:1rem;min-height:150px">Hover a point to inspect it.</div>
+          <div class="btn-row" style="margin-top:1rem">
+            <button class="btn btn-primary" id="analogyPlay">Play: king − man + woman</button>
+            <button class="btn" id="analogyReset">Reset</button>
+          </div>
+          <p id="analogyOut" class="note" style="margin-top:.8rem" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (e) TRANSFORMER / ATTENTION -->
+<section id="attention" style="--sa:var(--accent-warm)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 04 <span class="num">04</span></p>
+    <h2 class="reveal">The Transformer &amp; attention</h2>
+    <div class="prose">
+      <p class="reveal">The breakthrough architecture is the <strong>Transformer</strong>, and its core trick is
+        <strong>self-attention</strong>: to understand a word, the model lets it <em>look at</em> every other word and
+        decide which ones matter. That's how it figures out that in &ldquo;the cat sat &hellip; because <em>it</em> was
+        tired&rdquo;, the word <em>it</em> refers to the <em>cat</em>.</p>
+      <p class="reveal">Lightly: every token produces a <strong>Query</strong> (what am I looking for?), a
+        <strong>Key</strong> (what do I offer?), and a <strong>Value</strong> (my content). A token compares its Query
+        to all Keys to get <strong>attention weights</strong>, then takes a weighted sum of Values. Click a word below to
+        see where its attention goes.</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head"><span class="pilltag">Attention map</span><h3 style="margin:0">Who attends to whom?</h3></div>
+      <div id="attnSentence" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1.2rem"
+        role="group" aria-label="Click a word to inspect its attention"></div>
+      <div class="grid-side">
+        <div>
+          <div class="readout" style="margin-bottom:.5rem">Attention weights <span class="tag-illustrative">illustrative</span></div>
+          <div id="attnGrid" role="img" aria-label="N by N attention weight heatmap"></div>
+          <p class="note" style="margin-top:.6rem">Rows = the word doing the looking (Query). Columns = the word being
+            looked at (Key). Brighter = stronger attention.</p>
+        </div>
+        <div>
+          <div class="readout" style="margin-bottom:.5rem">Reading the row</div>
+          <div id="attnProse" style="background:var(--surface-3);border:1px solid var(--border);border-radius:var(--r-md);
+            padding:1rem;min-height:160px" aria-live="polite">Click a word to see what it attends to.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (f) PRETRAINING -->
+<section id="pretrain" style="--sa:var(--accent-green)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 05 <span class="num">05</span></p>
+    <h2 class="reveal">Pretraining: predict the next token</h2>
+    <div class="prose">
+      <p class="reveal">Here is the entire training objective, and it is shockingly simple: <strong>given some text,
+        predict the next token</strong>. The model guesses a probability for every token in its vocabulary; we compare
+        that guess to the real next token and compute a <strong>loss</strong> (how wrong it was). Then
+        <strong>gradient descent</strong> nudges billions of internal weights to be a little less wrong. Repeat
+        trillions of times.</p>
+      <p class="reveal">Do this at enormous <strong>scale</strong> — more data, more parameters, more compute — and
+        grammar, facts, reasoning, and style emerge as side effects of getting good at this one game.</p>
+    </div>
+
+    <div class="grid-2" style="margin-top:var(--sp-6)">
+      <div class="card" style="margin-top:0">
+        <div class="demo-head"><span class="pilltag">Mini-game</span><h3 style="margin:0">Guess the next word</h3></div>
+        <p class="note">Pick what you think the model finds most likely. Then see its (illustrative) probabilities.</p>
+        <p id="pgPrompt" style="font-size:var(--fs-md);color:var(--ink);font-family:var(--font-display);margin:1rem 0"></p>
+        <div id="pgChoices" class="btn-row" style="gap:.5rem" role="group" aria-label="Answer choices"></div>
+        <div id="pgResult" style="margin-top:1rem"></div>
+        <div class="btn-row" style="margin-top:1rem">
+          <button class="btn" id="pgNext" disabled>Next prompt &rarr;</button>
+          <span class="readout">score <b id="pgScore">0</b>/<span id="pgTotal">0</span></span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:0">
+        <div class="demo-head"><span class="pilltag">Training loop</span><h3 style="margin:0">Watch the loss fall</h3></div>
+        <p class="note">Each &ldquo;step&rdquo; = one weight update. Lower loss = better next-token predictions.</p>
+        <canvas id="lossCanvas" height="240" style="width:100%;margin-top:.8rem;background:var(--bg-2);
+          border:1px solid var(--border);border-radius:var(--r-md)"
+          role="img" aria-label="Training loss curve descending over steps"></canvas>
+        <div class="btn-row" style="margin-top:1rem">
+          <button class="btn btn-primary" id="trainBtn">Train</button>
+          <button class="btn" id="trainReset">Reset</button>
+          <span class="readout">step <b id="lossStep">0</b> &middot; loss <b id="lossVal">&mdash;</b></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (g) FINE-TUNING / RLHF -->
+<section id="align" style="--sa:var(--accent-pink)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 06 <span class="num">06</span></p>
+    <h2 class="reveal">Fine-tuning &amp; RLHF: from parrot to assistant</h2>
+    <div class="prose">
+      <p class="reveal">After pretraining you have a <strong>base model</strong> — a brilliant autocomplete that just
+        continues text. Ask it a question and it might reply with <em>more questions</em>, because that's what often
+        follows a question on the web. It isn't trying to help you; it's trying to predict text.</p>
+      <p class="reveal">Two more steps fix this. <strong>Instruction fine-tuning</strong> trains it on
+        question&rarr;answer examples. Then <strong>RLHF</strong> (Reinforcement Learning from Human Feedback) shows
+        humans pairs of answers, learns a <strong>reward model</strong> from which they prefer, and optimises the model
+        to produce preferred replies. The result is a helpful, direct <strong>assistant</strong>.</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head"><span class="pilltag">Before / after</span><h3 style="margin:0">Same question, two models</h3></div>
+      <p style="font-family:var(--font-mono);font-size:.9rem;background:var(--bg-2);border:1px solid var(--border);
+        border-radius:var(--r-md);padding:.8rem 1rem;color:var(--ink)">User: How do I make pancakes?</p>
+      <div class="btn-row" role="group" aria-label="Choose model" style="margin:1rem 0">
+        <button class="btn toggle" id="mdlBase" aria-pressed="true">Base model (raw)</button>
+        <button class="btn toggle" id="mdlAligned" aria-pressed="false">Aligned model (RLHF)</button>
+      </div>
+      <div id="mdlOut" style="background:var(--surface-3);border:1px solid var(--border);border-radius:var(--r-md);
+        padding:1rem 1.2rem;min-height:160px" aria-live="polite"></div>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head"><span class="pilltag">Label the data</span><h3 style="margin:0">Teach the reward model</h3></div>
+      <p class="note">This is what human labellers do: pick the better of two responses. Each click nudges a
+        <strong>reward score</strong> that RLHF then optimises toward.</p>
+      <div class="grid-2" style="margin-top:1rem">
+        <button class="btn" id="prefA" style="text-align:left;align-items:flex-start;padding:1rem;height:auto;
+          white-space:normal;border-radius:var(--r-md)">
+          <span style="display:block"><b>Response A</b><br><span id="prefAtext" class="note"></span></span>
+        </button>
+        <button class="btn" id="prefB" style="text-align:left;align-items:flex-start;padding:1rem;height:auto;
+          white-space:normal;border-radius:var(--r-md)">
+          <span style="display:block"><b>Response B</b><br><span id="prefBtext" class="note"></span></span>
+        </button>
+      </div>
+      <div style="margin-top:1.2rem">
+        <div class="readout" style="display:flex;justify-content:space-between">
+          <span>Reward model preference for <b>helpful</b> answers</span>
+          <span><b id="rewardPct">50</b>%</span>
+        </div>
+        <div style="height:14px;background:var(--surface);border:1px solid var(--border);border-radius:99px;
+          overflow:hidden;margin-top:.5rem">
+          <div id="rewardBar" style="height:100%;width:50%;background:linear-gradient(90deg,var(--accent-pink),var(--accent));
+            transition:width .5s var(--ease)"></div>
+        </div>
+        <p id="prefMsg" class="note" style="margin-top:.7rem" aria-live="polite">You have labelled 0 preference pairs.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (h) INFERENCE / SAMPLING -->
+<section id="inference" style="--sa:var(--accent-sky)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Stage 07 <span class="num">07</span></p>
+    <h2 class="reveal">Inference &amp; sampling</h2>
+    <div class="prose">
+      <p class="reveal">When you chat with the model, it doesn't &ldquo;know&rdquo; the answer — at each step it outputs a
+        <strong>probability distribution</strong> over the next token, and we <strong>sample</strong> one from it. The
+        chosen token is appended and the whole thing runs again. Three knobs shape that sampling:</p>
+      <p class="reveal"><strong>Temperature</strong> flattens (high) or sharpens (low) the distribution.
+        <strong>Top-k</strong> keeps only the k most likely tokens. <strong>Top-p</strong> (nucleus) keeps the smallest
+        set of tokens whose probabilities add up to p. After filtering, the survivors are re-normalised and one is drawn.
+        Play with them:</p>
+    </div>
+
+    <div class="card reveal">
+      <div class="demo-head"><span class="pilltag">Live sampler</span><h3 style="margin:0">Prompt: &ldquo;The weather today is ___&rdquo;</h3></div>
+      <div class="grid-side">
+        <div>
+          <div id="sampleBars" role="img" aria-label="Next-token probability distribution bar chart"
+            style="display:grid;gap:.45rem"></div>
+          <p class="note" style="margin-top:.8rem">Faint bar = probability after temperature. Solid bar = probability
+            after top-k / top-p filtering &amp; re-normalising (what we actually sample from). Dimmed = cut.</p>
+        </div>
+        <div>
+          <div class="field" style="margin-bottom:1.2rem">
+            <label for="sTemp">Temperature <span class="val" id="sTempV">0.9</span></label>
+            <input type="range" id="sTemp" min="0.1" max="2" step="0.1" value="0.9" aria-describedby="sTempV" />
+          </div>
+          <div class="field" style="margin-bottom:1.2rem">
+            <label for="sTopk">Top-k <span class="val" id="sTopkV">10</span></label>
+            <input type="range" id="sTopk" min="1" max="10" step="1" value="10" aria-describedby="sTopkV" />
+          </div>
+          <div class="field" style="margin-bottom:1.2rem">
+            <label for="sTopp">Top-p (nucleus) <span class="val" id="sToppV">1.00</span></label>
+            <input type="range" id="sTopp" min="0.05" max="1" step="0.05" value="1" aria-describedby="sToppV" />
+          </div>
+          <div style="background:var(--surface-3);border:1px solid var(--border);border-radius:var(--r-md);padding:1rem;margin-bottom:1rem">
+            <div class="note">Would sample</div>
+            <div id="sampledTok" class="readout" style="font-size:1.4rem;color:var(--sa);font-weight:600">&mdash;</div>
+            <div class="note" id="sampleKept">&mdash;</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="sampleOnce">Sample once</button>
+            <button class="btn btn-primary" id="sampleGen">Generate sentence</button>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem">
+        <div class="readout" style="margin-bottom:.4rem">Generated</div>
+        <div id="genOut" style="font-family:var(--font-mono);font-size:.95rem;background:var(--bg-2);
+          border:1px solid var(--border);border-radius:var(--r-md);padding:1rem;min-height:52px" aria-live="polite">
+          The weather today is <span style="color:var(--ink-dim)">&hellip;</span></div>
+        <p class="note" style="margin-top:.6rem">Try <b>temperature 0.2</b> (safe &amp; repetitive) vs <b>1.6</b>
+          (wild &amp; creative), then Generate a few times.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- (i) RECAP -->
+<section id="recap" style="--sa:var(--accent)">
+  <div class="wrap">
+    <p class="eyebrow reveal"><span class="dot"></span> Putting it together <span class="num">08</span></p>
+    <h2 class="reveal">The whole pipeline, in one breath</h2>
+    <div class="prose">
+      <p class="reveal">Gather and <strong>clean</strong> a huge pile of text &rarr; chop it into <strong>tokens</strong>
+        &rarr; turn tokens into <strong>embedding vectors</strong> &rarr; let <strong>attention</strong> mix context
+        across the sequence &rarr; <strong>pretrain</strong> by predicting the next token trillions of times &rarr;
+        <strong>fine-tune &amp; RLHF</strong> to make it helpful &rarr; at <strong>inference</strong>, sample tokens one
+        at a time. That's a large language model.</p>
+    </div>
+
+    <div class="grid-2 reveal" style="margin-top:var(--sp-6)">
+      <div class="card" style="margin-top:0">
+        <h3 style="color:var(--danger)">Myths</h3>
+        <ul id="myths" style="list-style:none;padding:0;margin:0;display:grid;gap:.9rem"></ul>
+      </div>
+      <div class="card" style="margin-top:0">
+        <h3 style="color:var(--ok)">Reality</h3>
+        <ul id="reality" style="list-style:none;padding:0;margin:0;display:grid;gap:.9rem"></ul>
+      </div>
+    </div>
+
+    <div class="card reveal">
+      <h3>Key takeaways</h3>
+      <ol style="margin:0;padding-left:1.2rem;display:grid;gap:.6rem;color:var(--ink-muted)">
+        <li>An LLM is a <strong>next-token predictor</strong> — everything else is built on that one skill.</li>
+        <li><strong>Data quality</strong> and <strong>scale</strong> matter enormously; garbage in, garbage out.</li>
+        <li><strong>Attention</strong> is how words gain context and pronouns find their referents.</li>
+        <li>Pretraining creates raw ability; <strong>alignment</strong> makes it usable and safe-ish.</li>
+        <li>Answers are <strong>sampled</strong>, not looked up — which is why they vary and can be wrong.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>An interactive explainer &middot; all demos run locally in your browser.</div>
+    <div class="note">Numbers are <span class="tag-illustrative">illustrative</span> — this is not a real trained model.</div>
+  </div>
+</footer>
+
+<script>
+"use strict";
+(function(){
+var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var $ = function(id){ return document.getElementById(id); };
+var clamp = function(v,a,b){ return Math.max(a, Math.min(b, v)); };
+
+/* ---------- Pipeline chips (hero overview -> scroll to section) ---------- */
+var PIPELINE = [
+  {id:"data",       label:"Data",        color:"var(--accent-2)"},
+  {id:"tokenize",   label:"Tokenize",    color:"var(--accent)"},
+  {id:"embed",      label:"Embed",       color:"var(--accent-violet)"},
+  {id:"attention",  label:"Attention",   color:"var(--accent-warm)"},
+  {id:"pretrain",   label:"Pretrain",    color:"var(--accent-green)"},
+  {id:"align",      label:"Align / RLHF", color:"var(--accent-pink)"},
+  {id:"inference",  label:"Inference",   color:"var(--accent-sky)"}
+];
+function buildPipeline(){
+  var host = $("pipeline"); if(!host) return;
+  host.style.display="flex"; host.style.flexWrap="wrap"; host.style.gap=".5rem";
+  host.style.alignItems="center";
+  PIPELINE.forEach(function(step, i){
+    var b = document.createElement("button");
+    b.className="btn"; b.type="button";
+    b.style.setProperty("--sa", step.color);
+    b.style.borderColor="color-mix(in srgb,"+step.color+" 40%,transparent)";
+    b.style.background="color-mix(in srgb,"+step.color+" 12%,var(--surface-3))";
+    b.innerHTML='<span style="font-family:var(--font-mono);color:'+step.color+';font-size:.72rem">'+
+      String(i+1).padStart(2,"0")+'</span> '+step.label;
+    b.setAttribute("aria-label","Jump to "+step.label+" section");
+    b.addEventListener("click", function(){
+      var t=$(step.id); if(t) t.scrollIntoView({behavior: reduceMotion?"auto":"smooth", block:"start"});
+    });
+    host.appendChild(b);
+    if(i < PIPELINE.length-1){
+      var arr=document.createElement("span");
+      arr.setAttribute("aria-hidden","true");
+      arr.style.color="var(--ink-dim)"; arr.style.fontFamily="var(--font-mono)";
+      arr.textContent="\u2192";
+      host.appendChild(arr);
+    }
+  });
+}
+
+/* ---------- Progress bar + nav scroll-spy ---------- */
+function initScroll(){
+  var bar=$("progress");
+  var links=Array.prototype.slice.call(document.querySelectorAll("#navlinks a"));
+  var sections=links.map(function(a){ return $(a.getAttribute("href").slice(1)); }).filter(Boolean);
+  var ticking=false;
+  function update(){
+    ticking=false;
+    var h=document.documentElement;
+    var max=h.scrollHeight - h.clientHeight;
+    var pct = max>0 ? (h.scrollTop||window.pageYOffset)/max*100 : 0;
+    if(bar){ bar.style.width=pct.toFixed(2)+"%"; bar.setAttribute("aria-valuenow", Math.round(pct)); }
+  }
+  window.addEventListener("scroll", function(){
+    if(!ticking){ ticking=true; window.requestAnimationFrame(update); }
+  }, {passive:true});
+  update();
+  if("IntersectionObserver" in window){
+    var spy=new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(e.isIntersecting){
+          links.forEach(function(a){
+            a.classList.toggle("active", a.getAttribute("href")==="#"+e.target.id);
+          });
+        }
+      });
+    }, {rootMargin:"-45% 0px -50% 0px"});
+    sections.forEach(function(s){ spy.observe(s); });
+  }
+}
+
+/* ---------- Reveal on scroll ---------- */
+function initReveal(){
+  var els=Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+  if(reduceMotion || !("IntersectionObserver" in window)){
+    els.forEach(function(el){ el.classList.add("in"); });
+    return;
+  }
+  var io=new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+    });
+  }, {rootMargin:"0px 0px -8% 0px", threshold:0.08});
+  els.forEach(function(el){ io.observe(el); });
+  /* Safety net: reveal anything already on-screen or scrolled past. Guards
+     against jump-navigation (nav links / pipeline chips) landing a section
+     header just above the observer's trigger zone and leaving it invisible. */
+  function revealPass(){
+    var vh=window.innerHeight||0;
+    for(var i=0;i<els.length;i++){
+      var el=els[i];
+      if(el.classList.contains("in")) continue;
+      if(el.getBoundingClientRect().top < vh*0.92){ el.classList.add("in"); io.unobserve(el); }
+    }
+  }
+  window.addEventListener("scroll", revealPass, {passive:true});
+  window.addEventListener("hashchange", function(){ setTimeout(revealPass,60); });
+  revealPass();
+}
+
+/* =====================================================================
+   (b) DATA GATHERING & CLEANING
+   ===================================================================== */
+var RAW_DOCS = [
+  '<div class="nav"><ul><li>Home</li><li>About</li></ul></div>',
+  '<p>The mitochondria is the powerhouse of the cell, converting nutrients into usable energy.</p>',
+  'Click HERE!!! to WIN a FREE iPhone!!! limited offer buy now cheap cheap',
+  '<p>The mitochondria is the powerhouse of the cell, converting nutrients into usable energy.</p>',
+  '<footer>Copyright 2024 &copy; All rights reserved. Cookie policy. Privacy.</footer>',
+  '<article>Photosynthesis lets plants convert sunlight, water and carbon dioxide into sugar and oxygen.</article>',
+  'asdf asdf asdf lorem 99999 !!!! ##### qwerty zxcvb no real words here',
+  '<script>track(user);</scr'+'ipt>',
+  '<article>Rivers shape landscapes over millions of years by slowly eroding rock and carrying sediment downstream.</article>',
+  'buy now buy now buy now discount discount casino casino casino'
+];
+function looksLikeBoilerplate(t){
+  return /^<(div|footer|nav|script|style)/i.test(t) || /copyright|cookie policy|all rights reserved/i.test(t);
+}
+function looksLikeJunk(t){
+  var stripped=t.replace(/<[^>]+>/g,"");
+  var words=stripped.toLowerCase().match(/[a-z']+/g)||[];
+  if(words.length<4) return true;
+  var exclaims=(stripped.match(/!/g)||[]).length;
+  var caps=(stripped.match(/[A-Z]/g)||[]).length;
+  var spam=/free|win|cheap|discount|casino|buy now/i.test(stripped);
+  var repeated=/\b(\w+)\b(?:\s+\1\b){2,}/i.test(stripped);
+  var gibberish=/(asdf|qwerty|zxcvb|lorem|#####|99999)/i.test(stripped);
+  return spam || repeated || gibberish || exclaims>3 || (caps>10 && caps/stripped.length>0.25);
+}
+function countTokens(text){
+  var m=String(text).match(/[A-Za-z0-9']+|[^\sA-Za-z0-9]/g);
+  return m?m.length:0;
+}
+function initData(){
+  var state={html:false,dedup:false,qual:false};
+  var out=$("corpusOut"), log=$("corpusLog");
+  var rawTokens = RAW_DOCS.reduce(function(a,d){ return a+countTokens(d); }, 0);
+
+  function process(){
+    var docs=RAW_DOCS.slice();
+    var logs=[];
+    if(state.html){
+      docs=docs.map(function(d){ return d.replace(/<[^>]*>/g,"").replace(/&[a-z]+;/g,"").trim(); })
+               .filter(function(d){ return !looksLikeBoilerplate("<"+"") && d.length>0; });
+      docs=docs.filter(function(d){ return d.length>0; });
+      logs.push(["Stripped HTML tags &amp; dropped boilerplate blocks","var(--accent-2)"]);
+    }
+    var working = state.html ? docs : RAW_DOCS.slice();
+    if(state.html){
+      working=RAW_DOCS.filter(function(d){ return !looksLikeBoilerplate(d); })
+                      .map(function(d){ return d.replace(/<[^>]*>/g,"").replace(/&[a-z]+;/g,"").trim(); })
+                      .filter(function(d){ return d.length>0; });
+    }
+    if(state.dedup){
+      var seen={}, dd=[];
+      working.forEach(function(d){ var k=d.toLowerCase().replace(/\s+/g," ").trim();
+        if(!seen[k]){ seen[k]=1; dd.push(d); } });
+      var removed=working.length-dd.length;
+      working=dd;
+      logs.push(["Removed "+removed+" near-duplicate document(s)","var(--accent-violet)"]);
+    }
+    if(state.qual){
+      var before=working.length;
+      working=working.filter(function(d){ return !looksLikeJunk(d); });
+      logs.push(["Quality filter dropped "+(before-working.length)+" spam/gibberish doc(s)","var(--accent-warm)"]);
+    }
+    var kept=working.reduce(function(a,d){ return a+countTokens(d); },0);
+
+    out.textContent = working.length ? working.join("\n\n") : "(everything was filtered out)";
+    if(!logs.length){
+      log.innerHTML='<li class="note" style="color:var(--ink-dim)">No steps applied yet &mdash; this is the raw crawl.</li>';
+    } else {
+      log.innerHTML=logs.map(function(l){
+        return '<li style="display:flex;gap:.5rem;align-items:flex-start"><span style="color:'+l[1]+
+          ';font-family:var(--font-mono)">&check;</span><span class="note" style="color:var(--ink-muted)">'+l[0]+'</span></li>';
+      }).join("");
+    }
+    $("tokKept").textContent=kept;
+    $("tokRemoved").textContent=(rawTokens-kept);
+    $("tokPct").textContent="of "+rawTokens+" raw tokens ("+Math.round(kept/rawTokens*100)+"%)";
+  }
+  function bind(id,key){
+    var b=$(id);
+    b.addEventListener("click", function(){
+      state[key]=!state[key];
+      b.setAttribute("aria-pressed", state[key]?"true":"false");
+      process();
+    });
+  }
+  bind("clnHtml","html"); bind("clnDedup","dedup"); bind("clnQual","qual");
+  $("clnAll").addEventListener("click", function(){
+    state={html:true,dedup:true,qual:true};
+    ["clnHtml","clnDedup","clnQual"].forEach(function(i){ $(i).setAttribute("aria-pressed","true"); });
+    process();
+  });
+  $("clnReset").addEventListener("click", function(){
+    state={html:false,dedup:false,qual:false};
+    ["clnHtml","clnDedup","clnQual"].forEach(function(i){ $(i).setAttribute("aria-pressed","false"); });
+    process();
+  });
+  process();
+}
+
+/* =====================================================================
+   (c) TOKENIZATION  (simplified BPE-style sub-word splitter)
+   ===================================================================== */
+var COMMON_WORDS = {};
+["the","a","an","of","to","in","is","it","and","or","but","for","on","at","by","with","as","was","are",
+ "be","this","that","into","from","you","your","i","we","they","he","she","not","can","will","cat","dog",
+ "sat","mat","turns","word","words","text","piece","pieces","model","models","learn","token","tokens","next"
+].forEach(function(w,i){ COMMON_WORDS[w]=100+i; });
+var SUFFIXES=["ization"," tion","tion"," ment","ment","ness","able","ible","ing","ers","ed","er","est","ly","ish","ial","ous","s"]
+  .map(function(s){ return s.trim(); });
+function hashId(str){
+  var h=2166136261;
+  for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
+  return (h>>>0)%49000 + 1256;
+}
+function tokenId(tok){
+  var key=tok.replace(/^##/,"").toLowerCase();
+  if(COMMON_WORDS.hasOwnProperty(key)) return COMMON_WORDS[key];
+  return hashId(tok.toLowerCase());
+}
+function splitWord(word){
+  var lower=word.toLowerCase();
+  if(COMMON_WORDS.hasOwnProperty(lower) || word.length<=4){ return [word]; }
+  var pieces=[], rest=word;
+  var guard=0;
+  while(rest.length>5 && guard<12){
+    guard++;
+    var matched=null;
+    for(var s=0;s<SUFFIXES.length;s++){
+      var suf=SUFFIXES[s];
+      if(rest.length>suf.length+2 && rest.toLowerCase().slice(-suf.length)===suf){
+        matched=suf; break;
+      }
+    }
+    if(matched){
+      pieces.unshift("##"+rest.slice(-matched.length));
+      rest=rest.slice(0, rest.length-matched.length);
+    } else break;
+  }
+  guard=0;
+  while(rest.length>5 && guard<12){ guard++;
+    pieces.unshift("##"+rest.slice(-4)); rest=rest.slice(0,rest.length-4);
+  }
+  pieces.unshift(rest);
+  for(var p=1;p<pieces.length;p++){ if(pieces[p].indexOf("##")!==0) pieces[p]="##"+pieces[p]; }
+  return pieces;
+}
+function tokenize(text){
+  var chunks=text.match(/[A-Za-z]+|[0-9]+|[^\sA-Za-z0-9]/g)||[];
+  var toks=[];
+  chunks.forEach(function(c){
+    if(/^[A-Za-z]+$/.test(c)){ toks=toks.concat(splitWord(c)); }
+    else { toks.push(c); }
+  });
+  return toks;
+}
+function initTokenizer(){
+  var input=$("tokInput"), pills=$("tokPills");
+  function hue(id){ return id % 360; }
+  function render(){
+    var text=input.value;
+    var toks=tokenize(text);
+    pills.innerHTML="";
+    toks.forEach(function(t){
+      var id=tokenId(t);
+      var h=hue(id);
+      var span=document.createElement("span");
+      span.style.cssText="display:inline-flex;flex-direction:column;align-items:center;gap:1px;"+
+        "padding:.28rem .5rem;border-radius:8px;font-family:var(--font-mono);font-size:.8rem;line-height:1.1;"+
+        "background:hsla("+h+",70%,55%,.16);border:1px solid hsla("+h+",70%,60%,.5);color:hsl("+h+",75%,78%)";
+      var lab=document.createElement("span");
+      lab.textContent = t==="\u00a0"||t===" " ? "\u2423" : t;
+      lab.style.fontWeight="600";
+      var idEl=document.createElement("span");
+      idEl.textContent=id;
+      idEl.style.cssText="font-size:.62rem;color:var(--ink-dim)";
+      span.appendChild(lab); span.appendChild(idEl);
+      span.title=t+"  \u2192  id "+id;
+      pills.appendChild(span);
+    });
+    $("tokCount").textContent=toks.length;
+    $("charCount").textContent=text.length;
+    $("tokRatio").textContent=text.length? (toks.length/text.length).toFixed(2):"0.00";
+  }
+  input.addEventListener("input", render);
+  render();
+}
+
+/* =====================================================================
+   (d) EMBEDDINGS  (2-D hand-placed semantic map)
+   ===================================================================== */
+var WORDS = [
+  {w:"king",x:.74,y:.28,c:"var(--accent)"},
+  {w:"queen",x:.80,y:.40,c:"var(--accent)"},
+  {w:"prince",x:.70,y:.22,c:"var(--accent)"},
+  {w:"princess",x:.76,y:.34,c:"var(--accent)"},
+  {w:"man",x:.60,y:.33,c:"var(--accent-warm)"},
+  {w:"woman",x:.66,y:.45,c:"var(--accent-warm)"},
+  {w:"cat",x:.22,y:.66,c:"var(--accent-2)"},
+  {w:"dog",x:.28,y:.72,c:"var(--accent-2)"},
+  {w:"kitten",x:.18,y:.60,c:"var(--accent-2)"},
+  {w:"puppy",x:.30,y:.78,c:"var(--accent-2)"},
+  {w:"animal",x:.14,y:.72,c:"var(--accent-2)"},
+  {w:"Paris",x:.56,y:.72,c:"var(--accent-violet)"},
+  {w:"France",x:.64,y:.80,c:"var(--accent-violet)"},
+  {w:"London",x:.48,y:.68,c:"var(--accent-violet)"},
+  {w:"England",x:.58,y:.86,c:"var(--accent-violet)"},
+  {w:"happy",x:.84,y:.62,c:"var(--accent-green)"},
+  {w:"joyful",x:.90,y:.58,c:"var(--accent-green)"},
+  {w:"sad",x:.80,y:.76,c:"var(--accent-green)"},
+  {w:"glad",x:.86,y:.68,c:"var(--accent-green)"}
+];
+var EMB_W=600, EMB_H=460, EMB_PAD=42;
+function ex(x){ return EMB_PAD + x*(EMB_W-2*EMB_PAD); }
+function ey(y){ return EMB_PAD + y*(EMB_H-2*EMB_PAD); }
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function nearest(word, n){
+  return WORDS.filter(function(o){ return o.w!==word.w; })
+    .map(function(o){ return {w:o.w, d:dist(word,o)}; })
+    .sort(function(a,b){ return a.d-b.d; }).slice(0,n);
+}
+function initEmbeddings(){
+  var svg=$("embedSvg"), info=$("embedInfo"), out=$("analogyOut");
+  var NS="http://www.w3.org/2000/svg";
+  function el(tag,attrs){ var e=document.createElementNS(NS,tag);
+    for(var k in attrs){ e.setAttribute(k, attrs[k]); } return e; }
+  // grid
+  var grid=el("g",{opacity:"0.12"});
+  for(var gx=0;gx<=4;gx++){ grid.appendChild(el("line",{x1:ex(gx/4),y1:ey(0),x2:ex(gx/4),y2:ey(1),stroke:"var(--ink)","stroke-width":"1"})); }
+  for(var gy=0;gy<=4;gy++){ grid.appendChild(el("line",{x1:ex(0),y1:ey(gy/4),x2:ex(1),y2:ey(gy/4),stroke:"var(--ink)","stroke-width":"1"})); }
+  svg.appendChild(grid);
+  var linkLayer=el("g",{}); svg.appendChild(linkLayer);
+  var arrowLayer=el("g",{}); svg.appendChild(arrowLayer);
+  var pointLayer=el("g",{}); svg.appendChild(pointLayer);
+
+  var nodes={};
+  function select(word){
+    linkLayer.innerHTML="";
+    Object.keys(nodes).forEach(function(k){ nodes[k].dot.setAttribute("r","6"); nodes[k].dot.setAttribute("opacity","0.9"); });
+    var nn=nearest(word,3);
+    nn.forEach(function(o){
+      var t=WORDS.filter(function(x){return x.w===o.w;})[0];
+      linkLayer.appendChild(el("line",{x1:ex(word.x),y1:ey(word.y),x2:ex(t.x),y2:ey(t.y),
+        stroke:word.c,"stroke-width":"1.5","stroke-dasharray":"4 3",opacity:"0.6"}));
+    });
+    nodes[word.w].dot.setAttribute("r","9");
+    info.innerHTML='<div style="font-family:var(--font-display);font-size:1.4rem;color:'+word.c+'">'+word.w+'</div>'+
+      '<div class="note" style="margin:.3rem 0 .6rem">vector \u2248 ['+word.x.toFixed(2)+', '+word.y.toFixed(2)+', \u2026]</div>'+
+      '<div class="readout" style="color:var(--ink-muted)">Nearest neighbours:</div>'+
+      '<ul style="margin:.4rem 0 0;padding-left:1.1rem">'+nn.map(function(o){
+        return '<li class="note">'+o.w+' <span style="color:var(--ink-dim)">(dist '+o.d.toFixed(2)+')</span></li>'; }).join("")+'</ul>';
+  }
+  WORDS.forEach(function(word){
+    var g=el("g",{tabindex:"0",role:"button","aria-label":word.w+", inspect nearest neighbours",
+      style:"cursor:pointer"});
+    var dot=el("circle",{cx:ex(word.x),cy:ey(word.y),r:"6",fill:word.c,opacity:"0.9"});
+    var lbl=el("text",{x:ex(word.x)+10,y:ey(word.y)+4,fill:"var(--ink)","font-size":"13",
+      "font-family":"var(--font-sans)"}); lbl.textContent=word.w;
+    g.appendChild(dot); g.appendChild(lbl);
+    g.addEventListener("mouseenter", function(){ select(word); });
+    g.addEventListener("focus", function(){ select(word); });
+    g.addEventListener("click", function(){ select(word); });
+    nodes[word.w]={dot:dot,g:g};
+    pointLayer.appendChild(g);
+  });
+
+  function findWord(w){ return WORDS.filter(function(x){return x.w===w;})[0]; }
+  function nearestTo(pt){
+    return WORDS.map(function(o){ return {w:o.w,d:Math.hypot(o.x-pt.x,o.y-pt.y),o:o}; })
+      .sort(function(a,b){ return a.d-b.d; })[0];
+  }
+  function drawArrow(x1,y1,x2,y2,color){
+    var l=el("line",{x1:ex(x1),y1:ey(y1),x2:ex(x2),y2:ey(y2),stroke:color,"stroke-width":"2.5",opacity:"0.9"});
+    arrowLayer.appendChild(l);
+    var ang=Math.atan2(ey(y2)-ey(y1),ex(x2)-ex(x1));
+    var ah=el("path",{d:"M"+ex(x2)+" "+ey(y2)+" L"+(ex(x2)-10*Math.cos(ang-0.4))+" "+(ey(y2)-10*Math.sin(ang-0.4))+
+      " L"+(ex(x2)-10*Math.cos(ang+0.4))+" "+(ey(y2)-10*Math.sin(ang+0.4))+" Z",fill:color});
+    arrowLayer.appendChild(ah);
+  }
+  function resetAnalogy(){ arrowLayer.innerHTML=""; linkLayer.innerHTML=""; out.textContent="";
+    Object.keys(nodes).forEach(function(k){ nodes[k].dot.setAttribute("r","6"); }); }
+  function playAnalogy(){
+    resetAnalogy();
+    var king=findWord("king"), man=findWord("man"), woman=findWord("woman");
+    var result={x:king.x-man.x+woman.x, y:king.y-man.y+woman.y};
+    var best=nearestTo(result);
+    var steps=[
+      function(){ drawArrow(king.x,king.y, king.x-man.x+ (man.x<king.x?0:0), king.y-man.y, "var(--accent-warm)");
+        out.innerHTML='Start at <b>king</b>, subtract the <b>man</b> direction \u2026'; },
+      function(){ arrowLayer.innerHTML="";
+        var mid={x:king.x-man.x, y:king.y-man.y};
+        drawArrow(king.x,king.y, king.x, king.y, "var(--accent)");
+        drawArrow(king.x,king.y, result.x, result.y, "var(--accent)");
+        out.innerHTML='\u2026 then add the <b>woman</b> direction. We land near <b>'+best.w+'</b>.'; },
+      function(){
+        nodes[best.w].dot.setAttribute("r","11");
+        out.innerHTML='<b>king \u2212 man + woman \u2248 '+best.w+'</b> &mdash; the model captured a "royalty + gender" direction. '+
+          '<span class="tag-illustrative">illustrative</span>'; }
+    ];
+    if(reduceMotion){ steps[1](); steps[2](); return; }
+    var i=0;
+    (function run(){ if(i>=steps.length) return; steps[i](); i++; setTimeout(run, 900); })();
+  }
+  $("analogyPlay").addEventListener("click", playAnalogy);
+  $("analogyReset").addEventListener("click", resetAnalogy);
+  select(findWord("king"));
+}
+
+/* =====================================================================
+   (e) ATTENTION  (illustrative weights via scored softmax)
+   ===================================================================== */
+var ATTN_TOKENS=["The","cat","sat","on","the","mat","because","it","was","tired"];
+var ATTN_LINKS={
+  0:{1:2.4}, 1:{1:1.0,2:0.7}, 2:{1:2.3,5:1.5}, 3:{5:2.4,2:0.7}, 4:{5:2.6},
+  5:{3:1.1,4:1.0,2:1.0}, 6:{9:2.2,2:1.3}, 7:{1:3.1,5:1.3}, 8:{9:2.4,7:1.0}, 9:{7:1.6,1:1.2,8:0.9}
+};
+function attnMatrix(){
+  var n=ATTN_TOKENS.length, M=[];
+  for(var i=0;i<n;i++){
+    var scores=[];
+    for(var j=0;j<n;j++){
+      var s=0.05;
+      if(i===j) s+=1.2;
+      if(Math.abs(i-j)===1) s+=0.55;
+      if(ATTN_LINKS[i] && ATTN_LINKS[i][j]!=null) s+=ATTN_LINKS[i][j];
+      scores.push(s/0.8);
+    }
+    var m=Math.max.apply(null,scores);
+    var ex2=scores.map(function(v){ return Math.exp(v-m); });
+    var sum=ex2.reduce(function(a,b){return a+b;},0);
+    M.push(ex2.map(function(v){ return v/sum; }));
+  }
+  return M;
+}
+function initAttention(){
+  var M=attnMatrix(), n=ATTN_TOKENS.length;
+  var sent=$("attnSentence"), gridHost=$("attnGrid"), prose=$("attnProse");
+  var active=7;
+  function accentRGBA(a){ return "rgba(255,131,96,"+a+")"; }
+  function renderSentence(){
+    sent.innerHTML="";
+    ATTN_TOKENS.forEach(function(t,i){
+      var b=document.createElement("button");
+      b.type="button"; b.className="btn";
+      b.textContent=t;
+      b.setAttribute("aria-pressed", i===active?"true":"false");
+      b.style.padding=".4rem .7rem";
+      if(i===active){ b.style.background="color-mix(in srgb,var(--accent-warm) 24%,var(--surface-3))";
+        b.style.borderColor="var(--accent-warm)"; }
+      b.addEventListener("click", function(){ active=i; renderSentence(); renderGrid(); renderProse(); });
+      sent.appendChild(b);
+    });
+  }
+  function renderGrid(){
+    var cell=Math.max(24, Math.min(42, Math.floor((gridHost.clientWidth||360)/(n+1))));
+    var html='<div style="display:grid;grid-template-columns:repeat('+(n+1)+',minmax(0,1fr));gap:2px;min-width:'+((n+1)*22)+'px">';
+    html+='<div></div>';
+    for(var j=0;j<n;j++){ html+='<div style="font-family:var(--font-mono);font-size:.6rem;color:var(--ink-dim);'+
+      'text-align:center;overflow:hidden;text-overflow:ellipsis">'+ATTN_TOKENS[j]+'</div>'; }
+    for(var i=0;i<n;i++){
+      html+='<div style="font-family:var(--font-mono);font-size:.6rem;color:'+(i===active?"var(--accent-warm)":"var(--ink-dim)")+
+        ';display:flex;align-items:center;justify-content:flex-end;padding-right:3px">'+ATTN_TOKENS[i]+'</div>';
+      for(var j2=0;j2<n;j2++){
+        var w=M[i][j2];
+        var isRow=(i===active);
+        var a=isRow ? (0.12+w*0.88) : w*0.32;
+        html+='<div title="'+ATTN_TOKENS[i]+' \u2192 '+ATTN_TOKENS[j2]+': '+(w*100).toFixed(0)+'%" '+
+          'style="aspect-ratio:1;border-radius:4px;background:'+accentRGBA(a.toFixed(3))+
+          ';outline:'+(isRow?"1px solid rgba(255,131,96,.5)":"none")+'"></div>';
+      }
+    }
+    html+='</div>';
+    gridHost.innerHTML=html;
+  }
+  function renderProse(){
+    var row=M[active].map(function(w,j){ return {t:ATTN_TOKENS[j],w:w,j:j}; })
+      .sort(function(a,b){ return b.w-a.w; });
+    var top=row.slice(0,3);
+    var word=ATTN_TOKENS[active];
+    var txt='<div style="font-family:var(--font-display);font-size:1.2rem;color:var(--accent-warm);margin-bottom:.5rem">'+
+      '\u201c'+word+'\u201d attends to:</div><ul style="margin:0;padding-left:1.1rem">';
+    top.forEach(function(o){ txt+='<li class="note"><b style="color:var(--ink)">'+o.t+'</b> &mdash; '+(o.w*100).toFixed(0)+'%</li>'; });
+    txt+='</ul>';
+    if(active===7){
+      txt+='<p class="note" style="margin-top:.7rem;color:var(--accent-warm)">This is <b>pronoun resolution</b>: '+
+        '&ldquo;it&rdquo; looks hardest at <b>cat</b>, so the model treats the cat as what was tired.</p>';
+    }
+    prose.innerHTML=txt;
+  }
+  renderSentence(); renderGrid(); renderProse();
+  window.addEventListener("resize", renderGrid, {passive:true});
+}
+
+/* =====================================================================
+   (f) PRETRAINING — next-token guessing game + loss curve
+   ===================================================================== */
+var PG = [
+  {text:"The cat sat on the ___",           choices:[{w:"mat",p:0.52},{w:"roof",p:0.18},{w:"keyboard",p:0.16},{w:"moon",p:0.14}]},
+  {text:"Paris is the capital of ___",       choices:[{w:"France",p:0.86},{w:"Europe",p:0.07},{w:"fashion",p:0.05},{w:"Texas",p:0.02}]},
+  {text:"To be, or not to ___",              choices:[{w:"be",p:0.79},{w:"do",p:0.11},{w:"go",p:0.06},{w:"see",p:0.04}]},
+  {text:"Water boils at 100 degrees ___",    choices:[{w:"Celsius",p:0.70},{w:"Fahrenheit",p:0.17},{w:"today",p:0.08},{w:"hot",p:0.05}]},
+  {text:"She poured herself a cup of ___",   choices:[{w:"coffee",p:0.46},{w:"tea",p:0.34},{w:"water",p:0.14},{w:"sand",p:0.06}]}
+];
+function initPretrain(){
+  var gi=0, answered=false, score=0, total=0;
+  var promptEl=$("pgPrompt"), choicesEl=$("pgChoices"), resultEl=$("pgResult"),
+      nextBtn=$("pgNext"), scoreEl=$("pgScore"), totalEl=$("pgTotal");
+  function best(q){ return q.choices.reduce(function(a,b){ return b.p>a.p?b:a; }); }
+  function renderGame(){
+    answered=false;
+    var q=PG[gi];
+    promptEl.textContent=q.text.replace("___","\u2005_____\u2005");
+    resultEl.innerHTML=""; nextBtn.disabled=true; choicesEl.innerHTML="";
+    q.choices.forEach(function(c){
+      var b=document.createElement("button");
+      b.type="button"; b.className="btn"; b.textContent=c.w;
+      b.addEventListener("click", function(){ pick(c,q); });
+      choicesEl.appendChild(b);
+    });
+  }
+  function pick(c,q){
+    if(answered) return; answered=true; total++;
+    var bst=best(q); var correct=(c.w===bst.w); if(correct) score++;
+    Array.prototype.forEach.call(choicesEl.children,function(el,i){
+      el.disabled=true;
+      if(q.choices[i].w===bst.w){
+        el.style.borderColor="var(--accent-green)";
+        el.style.background="color-mix(in srgb,var(--accent-green) 20%,var(--surface-3))";
+      } else if(q.choices[i].w===c.w){
+        el.style.borderColor="var(--danger)";
+      }
+    });
+    var html='<div class="note" style="margin-bottom:.45rem">Model\u2019s probability for each option:</div><div style="display:grid;gap:.35rem">';
+    q.choices.slice().sort(function(a,b){return b.p-a.p;}).forEach(function(ch){
+      var pct=Math.round(ch.p*100), isBest=(ch.w===bst.w);
+      html+='<div style="display:flex;align-items:center;gap:.5rem">'+
+        '<div style="width:96px;font-family:var(--font-mono);font-size:.78rem;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+ch.w+'</div>'+
+        '<div style="flex:1;height:16px;background:var(--surface);border-radius:5px;overflow:hidden">'+
+          '<div style="height:100%;width:'+pct+'%;background:'+(isBest?"var(--accent-green)":"var(--accent-sky)")+';border-radius:5px;transition:width .5s var(--ease)"></div>'+
+        '</div><div style="width:40px;text-align:right;font-size:.72rem;color:var(--ink-dim)">'+pct+'%</div></div>';
+    });
+    html+='</div><p class="note" style="margin-top:.6rem;color:'+(correct?"var(--ok)":"var(--danger)")+'">'+
+      (correct?"Correct \u2014 that\u2019s the model\u2019s top pick.":"The model actually favours \u201c"+bst.w+"\u201d here.")+'</p>';
+    resultEl.innerHTML=html;
+    scoreEl.textContent=score; totalEl.textContent=total; nextBtn.disabled=false;
+  }
+  nextBtn.addEventListener("click", function(){ gi=(gi+1)%PG.length; renderGame(); });
+  renderGame();
+
+  /* ---- loss curve ---- */
+  var canvas=$("lossCanvas"), ctx=canvas.getContext("2d");
+  var stepEl=$("lossStep"), valEl=$("lossVal"), trainBtn=$("trainBtn"), resetBtn=$("trainReset");
+  var MAXS=140, MAXL=5.4, data=[], raf=null, running=false;
+  function trueLoss(s){ return 0.52 + 4.7*Math.exp(-s/24); }
+  function noisy(s){ return trueLoss(s) + (Math.random()-0.5)*0.55*Math.exp(-s/90); }
+  function draw(){
+    var w=canvas.clientWidth||600; canvas.width=w; canvas.height=240;
+    var h=canvas.height, padL=40, padB=26, padT=18, padR=12;
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle="rgba(255,255,255,0.06)"; ctx.lineWidth=1;
+    ctx.fillStyle="rgba(255,255,255,0.32)"; ctx.font="10px "+"'IBM Plex Mono',monospace";
+    for(var g=0;g<=4;g++){
+      var y=padT+(h-padT-padB)*g/4;
+      ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(w-padR,y); ctx.stroke();
+      ctx.fillText((MAXL*(1-g/4)).toFixed(1), 6, y+3);
+    }
+    ctx.fillText("steps", w-42, h-8);
+    function X(i){ return padL+(w-padL-padR)*(i/(MAXS-1)); }
+    function Y(v){ return padT+(h-padT-padB)*(1-clamp(v/MAXL,0,1)); }
+    if(data.length>1){
+      ctx.beginPath();
+      data.forEach(function(v,i){ var x=X(i),y=Y(v); if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+      ctx.strokeStyle="#5bd6a0"; ctx.lineWidth=2; ctx.lineJoin="round"; ctx.stroke();
+      var li=data.length-1;
+      ctx.fillStyle="#5bd6a0"; ctx.beginPath(); ctx.arc(X(li),Y(data[li]),3.5,0,Math.PI*2); ctx.fill();
+    } else {
+      ctx.fillStyle="rgba(255,255,255,0.3)"; ctx.font="12px "+"'IBM Plex Mono',monospace";
+      ctx.fillText("Press Train to run gradient descent", padL+8, padT+(h-padT-padB)/2);
+    }
+  }
+  function update(){ var s=data.length; stepEl.textContent=s; valEl.innerHTML = s?data[s-1].toFixed(3):"&mdash;"; }
+  function step(){
+    if(data.length>=MAXS){ running=false; trainBtn.textContent="Train"; return; }
+    var add=reduceMotion?6:2;
+    for(var i=0;i<add && data.length<MAXS;i++){ data.push(noisy(data.length)); }
+    draw(); update();
+    if(running){ raf=requestAnimationFrame(step); } else { trainBtn.textContent="Train"; }
+  }
+  trainBtn.addEventListener("click", function(){
+    if(running){ running=false; if(raf)cancelAnimationFrame(raf); trainBtn.textContent="Resume"; return; }
+    if(data.length>=MAXS){ data=[]; }
+    running=true; trainBtn.textContent="Pause";
+    if(reduceMotion){ while(data.length<MAXS) data.push(noisy(data.length)); running=false; trainBtn.textContent="Train"; draw(); update(); }
+    else step();
+  });
+  resetBtn.addEventListener("click", function(){ running=false; if(raf)cancelAnimationFrame(raf); data=[]; trainBtn.textContent="Train"; draw(); update(); });
+  draw(); update();
+  window.addEventListener("resize", draw, {passive:true});
+}
+
+/* =====================================================================
+   (g) FINE-TUNING / RLHF — base vs aligned + preference labelling
+   ===================================================================== */
+var ALIGN_OUT = {
+  base:'<div class="note" style="margin-bottom:.4rem">Base model just continues the text:</div>'+
+    '<p style="margin:0;font-family:var(--font-mono);font-size:.9rem;line-height:1.6;color:var(--ink-muted)">'+
+    'How do I make pancakes? How do I make waffles? How do I make crepes? '+
+    'These are common breakfast questions people search for. In this article we will explore\u2026</p>'+
+    '<p class="note" style="margin-top:.7rem;color:var(--danger)">It never actually answers \u2014 it predicts what text usually follows a question.</p>',
+  aligned:'<div class="note" style="margin-bottom:.4rem">Aligned model answers helpfully:</div>'+
+    '<p style="margin:0;line-height:1.65;color:var(--ink)">Sure! Basic pancakes:</p>'+
+    '<ol style="margin:.4rem 0 0;padding-left:1.2rem;line-height:1.6;color:var(--ink-muted)">'+
+    '<li>Whisk 1 cup flour, 1 tbsp sugar, 2 tsp baking powder, a pinch of salt.</li>'+
+    '<li>Mix in 1 cup milk, 1 egg, 2 tbsp melted butter.</li>'+
+    '<li>Cook spoonfuls on a greased pan until bubbles form, then flip.</li></ol>'+
+    '<p class="note" style="margin-top:.7rem;color:var(--ok)">Direct, structured, useful \u2014 the behaviour RLHF rewards.</p>'
+};
+var PREF_PAIRS = [
+  {a:"Idk just google it.", b:"Here are three steps to fix that, with an example for each.", helpful:"b"},
+  {a:"To reset your password, click \u2018Forgot password\u2019 and follow the email link.", b:"Passwords are a fascinating topic with a long history dating back to\u2026", helpful:"a"},
+  {a:"That's a great question!!! Anyway...", b:"Yes \u2014 add `await` before the call so it resolves before you use the result.", helpful:"b"},
+  {a:"The capital of Japan is Tokyo.", b:"Capitals are cities. Cities are places. Places exist. Japan exists.", helpful:"a"}
+];
+function initAlign(){
+  var out=$("mdlOut"), bBase=$("mdlBase"), bAligned=$("mdlAligned");
+  function show(which){
+    out.innerHTML=ALIGN_OUT[which];
+    bBase.setAttribute("aria-pressed", which==="base"?"true":"false");
+    bAligned.setAttribute("aria-pressed", which==="aligned"?"true":"false");
+  }
+  bBase.addEventListener("click", function(){ show("base"); });
+  bAligned.addEventListener("click", function(){ show("aligned"); });
+  show("base");
+
+  var pi=0, labelled=0, correct=0;
+  var aBtn=$("prefA"), bBtn=$("prefB"), aTxt=$("prefAtext"), bTxt=$("prefBtext"),
+      pct=$("rewardPct"), bar=$("rewardBar"), msg=$("prefMsg");
+  function renderPair(){
+    var p=PREF_PAIRS[pi];
+    aTxt.textContent=p.a; bTxt.textContent=p.b;
+    aBtn.disabled=false; bBtn.disabled=false;
+    aBtn.style.borderColor="var(--border)"; bBtn.style.borderColor="var(--border)";
+  }
+  function choose(which){
+    if(aBtn.disabled) return;
+    var p=PREF_PAIRS[pi]; labelled++;
+    var good=(which===p.helpful); if(good) correct++;
+    (which==="a"?aBtn:bBtn).style.borderColor = good?"var(--ok)":"var(--danger)";
+    (p.helpful==="a"?aBtn:bBtn).style.borderColor="var(--ok)";
+    aBtn.disabled=true; bBtn.disabled=true;
+    var reward=Math.round(50 + (correct/Math.max(1,labelled))*50);
+    pct.textContent=reward; bar.style.width=reward+"%";
+    msg.textContent="You have labelled "+labelled+" preference pair"+(labelled===1?"":"s")+
+      ". The reward model now prefers helpful answers "+reward+"% of the time.";
+    setTimeout(function(){ pi=(pi+1)%PREF_PAIRS.length; renderPair(); }, 1100);
+  }
+  aBtn.addEventListener("click", function(){ choose("a"); });
+  bBtn.addEventListener("click", function(){ choose("b"); });
+  renderPair();
+}
+
+/* =====================================================================
+   (h) INFERENCE — temperature / top-k / top-p sampler
+   ===================================================================== */
+var INF_TOKENS = [
+  {t:"sunny",   p:0.34}, {t:"cloudy",  p:0.19}, {t:"warm",   p:0.14},
+  {t:"cold",    p:0.10}, {t:"rainy",   p:0.08}, {t:"nice",   p:0.06},
+  {t:"perfect", p:0.04}, {t:"gloomy",  p:0.03}, {t:"weird",  p:0.015},
+  {t:"purple",  p:0.005}
+];
+var INF_TAILS = {
+  sunny:"sunny with a gentle breeze.", cloudy:"cloudy but staying dry.",
+  warm:"warm and pleasant.", cold:"cold \u2014 bring a jacket.",
+  rainy:"rainy all afternoon.", nice:"nice enough for a long walk.",
+  perfect:"perfect for the beach.", gloomy:"gloomy and grey.",
+  weird:"weird: sun and rain at the same time.", purple:"purple. (The model got creative.)"
+};
+function initInference(){
+  var barsEl=$("sampleBars"), tokEl=$("sampledTok"), keptEl=$("sampleKept"), genEl=$("genOut");
+  var sTemp=$("sTemp"), sTopk=$("sTopk"), sTopp=$("sTopp");
+  var vTemp=$("sTempV"), vTopk=$("sTopkV"), vTopp=$("sToppV");
+  function softmaxTemp(temp){
+    var scaled=INF_TOKENS.map(function(o){ return Math.log(o.p)/temp; });
+    var m=Math.max.apply(null,scaled);
+    var ex=scaled.map(function(l){ return Math.exp(l-m); });
+    var s=ex.reduce(function(a,b){return a+b;},0);
+    return ex.map(function(v){ return v/s; });
+  }
+  function reshape(){
+    var temp=parseFloat(sTemp.value), k=parseInt(sTopk.value,10), p=parseFloat(sTopp.value);
+    var probs=softmaxTemp(temp);
+    var order=probs.map(function(pr,i){return i;}).sort(function(a,b){return probs[b]-probs[a];});
+    var kOk={}; order.slice(0,k).forEach(function(i){ kOk[i]=1; });
+    var pOk={}, cum=0;
+    for(var i=0;i<order.length;i++){ pOk[order[i]]=1; cum+=probs[order[i]]; if(cum>=p) break; }
+    var keep=order.filter(function(i){ return kOk[i] && pOk[i]; });
+    var keepSum=keep.reduce(function(a,i){ return a+probs[i]; },0) || 1;
+    var fin=probs.map(function(pr,i){ return (kOk[i]&&pOk[i]) ? pr/keepSum : 0; });
+    return {probs:probs, fin:fin, keep:keep};
+  }
+  function sampleIdx(fin){
+    var r=Math.random(), c=0;
+    for(var i=0;i<fin.length;i++){ c+=fin[i]; if(r<=c) return i; }
+    for(var j=fin.length-1;j>=0;j--){ if(fin[j]>0) return j; }
+    return 0;
+  }
+  function render(highlight){
+    var r=reshape();
+    var scale=Math.max.apply(null, r.probs.concat(r.fin)) || 1;
+    var html="";
+    INF_TOKENS.forEach(function(o,i){
+      var cut=(r.fin[i]===0);
+      var faint=(r.probs[i]/scale)*100, solid=(r.fin[i]/scale)*100;
+      var label = cut ? "cut" : Math.round(r.fin[i]*100)+"%";
+      var isHi=(i===highlight);
+      html+='<div style="display:flex;align-items:center;gap:.5rem;opacity:'+(cut?0.4:1)+'">'+
+        '<div style="width:66px;font-family:var(--font-mono);font-size:.8rem;text-align:right;color:'+(cut?"var(--ink-dim)":"var(--ink)")+'">'+o.t+'</div>'+
+        '<div style="flex:1;position:relative;height:22px;background:var(--surface);border-radius:6px;overflow:hidden;outline:'+(isHi?"2px solid #6aa6ff":"none")+'">'+
+          '<div style="position:absolute;inset:0;width:'+faint.toFixed(1)+'%;background:rgba(106,166,255,0.22);border-radius:6px"></div>'+
+          '<div style="position:absolute;inset:0;width:'+solid.toFixed(1)+'%;background:#6aa6ff;border-radius:6px;transition:width .25s var(--ease)"></div>'+
+        '</div>'+
+        '<div style="width:44px;text-align:right;font-size:.72rem;color:var(--ink-dim)">'+label+'</div></div>';
+    });
+    barsEl.innerHTML=html;
+    keptEl.textContent="Keeping "+r.keep.length+" of "+INF_TOKENS.length+" tokens after top-k / top-p.";
+    if(highlight==null){
+      var mx=0; for(var i=1;i<r.fin.length;i++){ if(r.fin[i]>r.fin[mx]) mx=i; }
+      tokEl.textContent=INF_TOKENS[mx].t;
+    }
+    return r;
+  }
+  function once(){
+    var r=reshape();
+    var i=sampleIdx(r.fin);
+    tokEl.textContent=INF_TOKENS[i].t;
+    render(i);
+    return i;
+  }
+  function generate(){
+    var r=reshape(), i=sampleIdx(r.fin);
+    tokEl.textContent=INF_TOKENS[i].t;
+    render(i);
+    var tail=INF_TAILS[INF_TOKENS[i].t] || (INF_TOKENS[i].t+".");
+    genEl.textContent='The weather today is '+tail;
+  }
+  function sync(){ vTemp.textContent=parseFloat(sTemp.value).toFixed(1); vTopk.textContent=sTopk.value; vTopp.textContent=parseFloat(sTopp.value).toFixed(2); render(null); }
+  sTemp.addEventListener("input", sync); sTopk.addEventListener("input", sync); sTopp.addEventListener("input", sync);
+  $("sampleOnce").addEventListener("click", once);
+  $("sampleGen").addEventListener("click", generate);
+  sync();
+}
+
+/* =====================================================================
+   (i) RECAP — myths vs reality
+   ===================================================================== */
+var MYTHS = [
+  "It looks up answers in a giant database.",
+  "It understands words the way people do.",
+  "If it sounds confident, it must be correct.",
+  "Bigger models are always smarter at everything.",
+  "It thinks before it types the whole reply."
+];
+var REALITY = [
+  "It predicts one token at a time from learned patterns \u2014 no database lookup.",
+  "It models statistical relationships between tokens, not human meaning.",
+  "Fluency is unrelated to truth; it can be confidently wrong (\u201challucinate\u201d).",
+  "Scale helps, but data quality and alignment matter just as much.",
+  "It generates left-to-right, sampling each next token as it goes."
+];
+function initRecap(){
+  var m=$("myths"), r=$("reality");
+  m.innerHTML=MYTHS.map(function(t){
+    return '<li style="display:flex;gap:.6rem;align-items:flex-start"><span style="color:var(--danger);font-family:var(--font-mono);flex-shrink:0">\u2715</span><span class="note" style="color:var(--ink-muted)">'+t+'</span></li>';
+  }).join("");
+  r.innerHTML=REALITY.map(function(t){
+    return '<li style="display:flex;gap:.6rem;align-items:flex-start"><span style="color:var(--ok);font-family:var(--font-mono);flex-shrink:0">\u2713</span><span class="note" style="color:var(--ink-muted)">'+t+'</span></li>';
+  }).join("");
+}
+
+document.addEventListener("DOMContentLoaded", function(){
+  buildPipeline();
+  initScroll();
+  initReveal();
+  initData();
+  initTokenizer();
+  initEmbeddings();
+  initAttention();
+  initPretrain();
+  initAlign();
+  initInference();
+  initRecap();
+});
+})();
+</script>
+</body>
+</html>
